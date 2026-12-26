@@ -1,0 +1,23 @@
+# Competition data & outputs (do not commit raw Kaggle data)
+data/
+sim_test/
+output/
+*.csv
+*.parquet
+*.npz
+*.pkl
+*.model
+
+# Python & caches
+__pycache__/
+*.py[cod]
+.cache/
+pyvenv/
+.venv/
+venv/
+catboost_info/
+*.log
+
+# Secrets & environment
+.env
+kaggle.json
