@@ -31,28 +31,26 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 | **v2** | Shift-safe 临床核心特征（清洗 98/99 未知码、问卷方向校正、去稀疏噪声） | 85 | 0.6368 | 0.6531 | 0.6384 | — | 本地验证 |
 | **v3** | v2 底座 + 特征 Dropout 与 WSQA 抗漂移混合 | 85 | 0.6375 | 0.6536 | 0.6393 | `0.70` | 已提交 |
 | **v3 + TabPFN v2** | v3 底座 + 离线 TabPFN v2 多时间窗回归混合（权重 0.50，5 折 CPU） | 85 | 0.6412 *(5-fold)* | 0.6577 *(5-fold)* | 0.6418 *(5-fold)* | `0.70` | 已提交 |
-| **v4（最新）** | **`v2(85) + prior + domain`（147 列）+ 四视角生存融合** | **147** | **0.6436** | **0.6623** | **0.6448** | 待提交 | 本地校验通过 |
+| **v4** | `v2(85) + prior + domain`（147 列）+ 四视角生存融合 | 147 | 0.6436 | 0.6623 | 0.6448 | — | 基准 |
+| **v5（最新）** | **多视图清洗特征（129/66 列）+ 13 模型 6 范式融合（Rank-Gauss + 精确成对排序 + 参数 AFT + 先验/Dropout Cox + IPCW/RMST + CatBoost AFT/离散 + MLP/SVR，零 `lifelines`）** | **129 / 66** | **0.6628** | **0.6798** | **0.6590** | 待提交 | **15/15 胜 v4** |
 
-### 关键发现（我们做过哪些拆解与取舍）
+### 关键发现（`v4 → v5` 核心突破）
 
-详细 99 组消融见 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md) 与 [`results/v4_ablation_results.json`](results/v4_ablation_results.json)：
+详细分析见 [`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`results/results_v5.json`](results/results_v5.json)（历史消融见 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
 
-1. **为什么 `v1`、`v3`、`v3 + TabPFN v2` 都在 Public LB 卡在 `0.70`**：
-   - `v3` 与 `v2` 的 OOF Spearman 高达 `0.998`，实质是同一排序；TabPFN v2 的 5 折增益（`+0.003`）远小于单侧需要拉开约 `0.02` 才能让两位小数公开分跳档 `0.01` 的门槛。
-   - `v3` 丢掉了既往用药类别/治疗设置/用药时间衰减特征（`PriorMED` 的 `PTMEDNAM` 等），也缺少肝转移乘积、复发间隔、内分泌耐药等临床交互特征。
-2. **有效增量（保留进 `v4`）**：
-   - `+prior`（既往治疗细节）：`CV_rct_proxy` 单独提升 **`+0.0075`**（`CV_all` `-0.0003`，仅盯整体 CV 极易误删）。
-   - `+domain`（临床交互特征）：三项指标同步提升 **`+0.0029 / +0.0032 / +0.0031`**。
-   - **多目标生存融合**（仅在 `prior + domain` 特征底座上有效）：
-     - `0.55 × v3 底座（v2 anchor + C2 dropout/WSQA）`
-     - `0.15 × ExtraTrees（Martingale 残差）`
-     - `0.15 × RMST pseudo-observation 回归`
-     - `0.15 × Discrete-time interval hazard`
-   - 最终 `v4` 相比 `v3` 提升 **`+0.0061 / +0.0087 / +0.0054`**，pooled OOF 达 `0.6452`，与 `v3` 的 OOF Spearman 降至 `0.960`（引入了真实新信号）。
-3. **无效或负收益项（明确剔除）**：
-   - 纵向轨迹斜率 / 晚期变化（`+traj`）：三项全面掉分（`-0.0116 / -0.0147 / -0.0076`）。
-   - 稀疏登记编码 / 访视次数（`+sparse`）：三项全面掉分（`-0.0061 / -0.0078 / -0.0084`）。
-   - 依赖 Public LB 反解的 `STUDYTYPE` 专用权重：存在过拟合 35% 公开榜风险，`v4` 统一两队列融合权重并在各 `STUDYTYPE` 内做高斯秩标准化。
+1. **`v5` 相比 `v4` 全面大幅提升**：
+   - `CV_all`：`0.6436 → 0.6628`（**`+0.0192`**），`pooled_oof`：`0.6452 → 0.6637`（**`+0.0185`**），**15/15 折全胜 `v4`**；
+   - `CV_rct_proxy`：`0.6623 → 0.6798`（**`+0.0175`**）；
+   - `CV_shifted_stress`：`0.6448 → 0.6590`（**`+0.0142`**）；
+   - 2,000 次配对 Bootstrap 四项指标 95% CI 均严格大于 0（`P(v5 > v4) = 0.9905–1.0000`）。
+2. **严苛 OOD 零样本迁移与逐表缺失全面领先**：
+   - `nonRCT → RCT`：`0.6502 → 0.6763`（**`+0.0261`**）；`RCT → nonRCT`：`0.6220 → 0.6527`（**`+0.0307`**）；
+   - `Older(>=4) → Younger(<=3)`：`0.6085 → 0.6485`（**`+0.0400`**）；`AI(T2) → Fulv(T1)`：`0.6564 → 0.6763`（**`+0.0199`**）；
+   - Leave-One-Table-Out（整表清空）：8 组场景全部领先（`drop PriorMED` **`+0.0252`**，`drop PriorSUR` **`+0.0214`**）。
+3. **三大核心技术升级**：
+   - **四时间轴倒 U 型复发时钟** + **ESO-ESMO 内分泌耐药** + **转移负荷 `meta_eq0` 悬崖** + **跨表休克指数与基线 PRO 复合分**；
+   - **折内经验 Rank-Gauss** 替代普通标准化/WSQA，**修复无偏全可比对精确排序**并引入 **纯 SciPy 删失参数 AFT（Log-Logistic / Log-Normal）**；
+   - **完全移除 `lifelines` 依赖**，修复空表 `KeyError` 与零方差列收敛崩溃，15 折纯 CPU 仅需约 **2.3 分钟**。
 
 ---
 
@@ -63,10 +61,12 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 ├── README.md                          # 项目总览、实验记录与复现指南
 ├── requirements.txt                   # Python 依赖（无需 lifelines / GPU）
 ├── docs/
-│   └── v4_dissection_report.md        # v4 差距拆解与消融分析报告
+│   ├── v4_dissection_report.md        # v4 差距拆解与消融分析报告
+│   └── v5_optimization_report.md      # v5 优化、Bootstrap 与 OOD 审计报告
 ├── kaggle/
-│   └── v4_submission/
-│       ├── novartis-bc-v4-sub.py      # 最新 v4 自包含离线 Kaggle CPU 提交脚本
+│   ├── v4_submission/                 # 历史 v4 离线提交脚本
+│   └── v5_submission/
+│       ├── novartis-bc-v5-sub.py      # 最新 v5 自包含离线 Kaggle CPU 提交脚本
 │       └── kernel-metadata.json       # Kaggle Kernel 元数据配置
 ├── src/
 │   ├── eval_harness.py                # 15 折分层 CV 与抗漂移压力测试框架
@@ -76,12 +76,17 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 │   ├── models_extra.py                # ExtraTrees / RMST / Interval Hazard 模型
 │   ├── ablate.py                      # 消融实验运行器
 │   ├── v4_model.py                    # v4 本地 15 折完整评估脚本
+│   ├── v5_features.py                 # v5 多视图清洗特征工程（零 lifelines、空表安全）
+│   ├── v5_models.py                   # v5 13 模型 6 范式生存模型库（零 lifelines）
+│   ├── v5_model.py                    # v5 本地 15 折完整评估与 Bootstrap 脚本
 │   └── make_sim_test.py               # 1,200 行模拟隐藏测试集生成器（smoke test）
 └── results/
     ├── results_v1.json                # v1 15 折结果
     ├── results_v2.json                # v2 15 折结果
     ├── results_v3.json                # v3 15 折结果
     ├── results_v4.json                # v4 15 折结果
+    ├── results_v5.json                # v5 15 折与 Bootstrap 结果
+    ├── v5_ood_audit.json              # v5 vs v4 逐表缺失与子群互换 OOD 审计
     └── v4_ablation_results.json       # 99 组消融实验明细
 ```
 
@@ -109,28 +114,29 @@ data/
 └── test/    # 同上 8 张辅助表
 ```
 
-### 本地 15 折评估（v4）
+### 本地 15 折评估（v5）
 
 ```bash
-python src/v4_model.py
+python3 src/v5_model.py
 ```
 
 ### 本地 Smoke Test（校验提交脚本）
 
 ```bash
 # 1) 直接在官方 6 行示例 test.csv 上运行（约 2–3 分钟，纯 CPU）
-python kaggle/v4_submission/novartis-bc-v4-sub.py
+python3 kaggle/v5_submission/novartis-bc-v5-sub.py
 
 # 2) 生成 1,200 行含缺失列/缺表扰动的模拟隐藏测试集进行压力校验
-python src/make_sim_test.py
+python3 src/make_sim_test.py
+NBC_DATA=sim_test python3 kaggle/v5_submission/novartis-bc-v5-sub.py
 ```
 
 ### Kaggle 离线提交
 
-`kaggle/v4_submission/novartis-bc-v4-sub.py` 为单文件自包含脚本（纯 CPU、无外网依赖、无需 `lifelines`，预计在 Kaggle CPU 上 3–5 分钟跑完并生成 `submission.csv`）：
+`kaggle/v5_submission/novartis-bc-v5-sub.py` 为单文件自包含脚本（纯 CPU、无外网依赖、无需 `lifelines`，预计在 Kaggle CPU 上 2–4 分钟跑完并生成 `submission.csv`）：
 
 ```bash
-kaggle kernels push -p kaggle/v4_submission
+kaggle kernels push -p kaggle/v5_submission
 ```
 
-*(推送前请按需修改 `kaggle/v4_submission/kernel-metadata.json` 中的 `id` 与 `is_private` 字段。)*
+*(推送前请按需修改 `kaggle/v5_submission/kernel-metadata.json` 中的 `id` 与 `is_private` 字段。)*
