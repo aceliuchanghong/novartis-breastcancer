@@ -1,6 +1,6 @@
 # Novartis - Breast Cancer Progression Prediction
 
-Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www.kaggle.com/competitions/novartis-breastcancer)** 的本地建模、15 折验证、消融拆解与离线 CPU 提交方案（当前最新迭代：`v4`）。
+Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www.kaggle.com/competitions/novartis-breastcancer)** 的本地建模、验证、消融拆解与离线 CPU 提交方案（当前最新迭代：`v8`）。
 
 > 本仓库仅包含建模代码、评估脚本、实验记录与说明文档，**不包含竞赛原始数据**。请从 Kaggle 竞赛页面下载数据后放入 `data/` 目录。
 
@@ -20,7 +20,7 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 
 ## 2. 实验演进与成绩总览
 
-所有本地版本统一在同一套 **5×3 = 15 折分层交叉验证**（`src/eval_harness.py`）下评估三项指标：
+所有本地版本统一在同一套 **5×3 = 15 折分层交叉验证**（`src/eval_harness.py`）下评估三项指标（`v8` 同时报告同口径 15 折与提交版 5×5 = 25 折）：
 - `CV_all`：全量 1,146 例登记队列 Harrell C；
 - `CV_rct_proxy`：498 例符合 RCT 入排特征的代理子集 Harrell C；
 - `CV_shifted_stress`：注入缺失列、整表缺失与辅助表稀疏扰动后的抗漂移压力测试 Harrell C。
@@ -34,18 +34,19 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 | **v4** | `v2(85) + prior + domain`（147 列）+ 四视角生存融合 | 147 | 0.6436 *(Kaggle 版 0.6437, pooled 0.6451)* | 0.6623 *(Kaggle 版 0.6625)* | 0.6448 | **`0.69`** | `60531803` · 12-27 10:35（LB 低于 v3） |
 | **v5** | 多视图清洗特征（129/66 列）+ 13 模型 6 范式融合（零 `lifelines`） | 129 / 66 | 0.6628 *(pooled 0.6638)* | 0.6798 | 0.6590 | **`0.68`** | `60530697` · 12-27 10:05（LB 回落，过拟合复盘） |
 | **v6 (minimal)** | 方案 A 反向验证：76 列极简跨队列不变临床核心 + 64% GBDT 树 + 36% L2 线性 | 76 | 0.6219 *(pooled 0.6234)* | 0.6281 | 0.6235 | **`0.69`** | `60533187` · 12-27 11:18（回升追平 v4，未破 0.70） |
-| **v3 probe (flip ST2)** | 精确复刻 `pure v3`（`ST=1` 用 `C2` 不变，`ST=2` 将 `hybrid` 取反，反解两侧真实 LB） | 85 | 0.6375 *(未翻转)* | 0.6544 *(C2)* | 0.6393 | 待提交 | 已上传云盘 |
-| **v7（最新·合规）** | **100% Rule C(13)(c) 合规零泄漏**：120 列去重对称特征 + 折内 B-Spline + Floor-SD 缩放 + 50/50 12 模型（CatBoost AFT/Cox/离散 + CIBMTR 因子分解 + XGB AFT + ET RMST/KM + 样条 Cox/Pairwise/参数 AFT/IPCW/MLP/RMST） | **120** | **0.6440** *(pooled 0.6453)* | **0.6632** | **0.6432** | 待提交 | **LOSO `nonRCT→RCT` 0.6624** |
+| **v3 probe (flip ST2)** | 精确复刻 `pure v3`（`ST=1` 不变，`ST=2` 取反） | 85 | 0.6375 *(未翻转)* | 0.6544 *(C2)* | 0.6393 | **`0.54`** | `60594225` · 12-28 12:12（反解 `ST1≈0.74 / ST2≈0.66`） |
+| **v7（合规）** | 100% Rule C(13)(c) 合规零泄漏：120 列去重对称特征 + 折内 B-Spline + Floor-SD + 50/50 12 模型 | 120 | 0.6440 *(pooled 0.6451)* | 0.6632 *(Kaggle 0.6633)* | 0.6432 | **`0.70`** *(历史第 1)* | `60594232` · 12-28 12:12（排名 `#2306→#2194`） |
+| **v8（最新·合规双视图）** | **100% Rule C(13)(c) 合规**：剔除 13 个协议漂移列（零 `AE`/`SAE`/`CTC`/`MH`/`CM`/`ECG`/`prad_set`），`S2(107)` 供 6 平滑+ET，`S5(90，去 QS/低信号)` 供 5 GBDT（3 CatBoost + 2 LightGBM），**5×5 = 25 折** | **107 / 90** | **0.6467** *(25折 **0.6474**, pool **0.6489**)* | **0.6667** *(25折 0.6634, pool **0.6656**)* | **0.6445** *(noQS **0.6433**)* | 待提交 | **LOSO `nonRCT→RCT` 0.6643 / 均分 0.6344** |
 
-### 关键复盘与 `v7` 合规升级
+### 关键复盘与 `v8` 升级要点
 
-详细分析见 [`docs/v7_compliant_report.md`](docs/v7_compliant_report.md)（历史记录见 [`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
+详细分析见 [`docs/v8_protocol_pruned_report.md`](docs/v8_protocol_pruned_report.md)（历史记录见 [`docs/v7_compliant_report.md`](docs/v7_compliant_report.md)、[`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
 
-1. **官方 Rule C(13)(c) 合规重构**：彻底移除对匿名/脱敏列（`METALOC1-6`、`RECSTATUS1-3`、`THERAPY1-5`、`PTMEDNAM`、`SCORE1-5`）的语义猜测与先验权重，全部以纯编号对称聚合与对称交互，效应仅从 `train.csv` 学习。
-2. **定位并根治 `v5`（`0.68`）LB 掉分三项诱因**：
-   - 剔除基于全量 `n=1,146` 手工挑选的分段特征（`1–3y`、`inv_u`、`>10y`、`meta_eq0`、`sbp_lt115`、`lit_risk_score`），改用**折内自适应二次 B-Spline** 学习连续时间非线性；
-   - 采用 **Gelman 下限标准差缩放**（`sd_eff=max(sd, 0.30)`，`clip_z=3.5`），消除低频二元 `5σ` 放大与 L2 过度压缩；
-   - 恢复 **50% 树模型 + 50% 平滑/样条模型** 均衡融合，在 15 折 CV（`0.6440 / 0.6632 / 0.6432`）和 **6 组零样本 LOSO 子群迁移**（`nonRCT→RCT = 0.6624`，超 `v4` `+0.0122`）上均超越纯树与纯平滑；5 折 Label-Shuffle 检验 `C = 0.4930`（零泄漏）。
+1. **探针与 `v7` 实测确认方向**：`pure v3` 翻转探针（`0.54`）反解出 `ST=1 (Trial) ≈ 0.74 ± 0.01`、`ST=2 (Registry) ≈ 0.66 ± 0.01`；合规 `v7`（`0.70`, ref `60594232`）超越全部前序提交，排名跃升 `+112` 名至 `#2194 / 4454`。
+2. **`v8` 协议去噪 + 双视图 + 25 折**：
+   - 彻底剔除 13 个协议依赖列（`AEACNRIB`、`SAE/CTC/MH/CM`、全部 `ECG` 特征及 `shock_mean` 内回退、`prad_set_1..3`），得到 `S2 (107 列)`；再剔除 `QS1/QS2` 与 7 个低信号列得到 `S5 (90 列)`；
+   - 以 `lgb_cibmtr` + `lgb_disc` 替换 `v7` 最弱的 `xgb_aft_d3`（`0.6249`）与 `cb_cox`（`0.6303`），零 `xgboost` / 零 `lifelines` 保持 50% 平滑（`S2`）+ 50% 树（5 GBDT on `S5` + ET on `S2`）；
+   - 同口径 15 折全面超越 `v7`（`CV_all 0.6467` vs `0.6440`、`CV_rct 0.6667` vs `0.6632`、`CV_shift 0.6445` vs `0.6432`、`LOSO 0.6344` vs `0.6311`），5 折 Label-Shuffle `C = 0.5071`（零泄漏），升级为 5×5 = 25 折（本地 ~5.2 分钟）。
 
 ---
 
@@ -58,14 +59,16 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 ├── docs/
 │   ├── v4_dissection_report.md        # v4 差距拆解与消融分析报告
 │   ├── v5_optimization_report.md      # v5 优化、Bootstrap 与 LB 0.68 复盘报告
-│   └── v7_compliant_report.md         # v7 Rule-C(13)(c) 合规重构与 LOSO 报告
+│   ├── v7_compliant_report.md         # v7 Rule-C(13)(c) 合规重构与 LOSO 报告
+│   └── v8_protocol_pruned_report.md   # v8 双视图协议去噪、探针反解与 25 折报告
 ├── kaggle/
-│   ├── v3_probe_flip_st2/             # pure v3 登记侧翻转探针（反解 ST1/ST2 各自 LB）
+│   ├── v3_probe_flip_st2/             # pure v3 登记侧翻转探针（已实测 LB 0.54）
 │   ├── v4_submission/                 # 历史 v4 离线提交脚本
 │   ├── v5_submission/                 # 历史 v5 离线提交脚本
 │   ├── v6_submission/                 # 历史 v6 极简反向验证提交脚本
-│   └── v7_submission/
-│       ├── novartis-bc-v7-sub.py      # 最新 v7 合规自包含离线 Kaggle CPU 提交脚本
+│   ├── v7_submission/                 # 历史最优 v7 合规提交脚本（实测 LB 0.70, #2194）
+│   └── v8_submission/
+│       ├── novartis-bc-v8-sub.py      # 最新 v8 双视图协议去噪 25 折离线提交脚本
 │       └── kernel-metadata.json       # Kaggle Kernel 元数据配置
 ├── src/
 │   ├── eval_harness.py                # 15 折分层 CV 与抗漂移压力测试框架
@@ -113,29 +116,23 @@ data/
 └── test/    # 同上 8 张辅助表
 ```
 
-### 本地 15 折评估（v5）
+### 本地 Smoke Test（校验 `v8` 提交脚本）
 
 ```bash
-python3 src/v5_model.py
-```
-
-### 本地 Smoke Test（校验提交脚本）
-
-```bash
-# 1) 直接在官方 6 行示例 test.csv 上运行（约 2–3 分钟，纯 CPU）
-python3 kaggle/v5_submission/novartis-bc-v5-sub.py
+# 1) 直接在官方 6 行示例 test.csv 上运行（25 折纯 CPU，约 5 分钟）
+python3 kaggle/v8_submission/novartis-bc-v8-sub.py
 
 # 2) 生成 1,200 行含缺失列/缺表扰动的模拟隐藏测试集进行压力校验
 python3 src/make_sim_test.py
-NBC_DATA=sim_test python3 kaggle/v5_submission/novartis-bc-v5-sub.py
+NBC_DATA=sim_test python3 kaggle/v8_submission/novartis-bc-v8-sub.py
 ```
 
-### Kaggle 离线提交
+### Kaggle 离线提交（`v8`）
 
-`kaggle/v5_submission/novartis-bc-v5-sub.py` 为单文件自包含脚本（纯 CPU、无外网依赖、无需 `lifelines`，预计在 Kaggle CPU 上 2–4 分钟跑完并生成 `submission.csv`）：
+`kaggle/v8_submission/novartis-bc-v8-sub.py` 为单文件自包含脚本（纯 CPU、无外网依赖、无需 `xgboost` / `lifelines`，预计在 Kaggle CPU 上 5–7 分钟跑完并生成 `submission.csv`）：
 
 ```bash
-kaggle kernels push -p kaggle/v5_submission
+kaggle kernels push -p kaggle/v8_submission
 ```
 
-*(推送前请按需修改 `kaggle/v5_submission/kernel-metadata.json` 中的 `id` 与 `is_private` 字段。)*
+*(推送前请按需修改 `kaggle/v8_submission/kernel-metadata.json` 中的 `id` 与 `is_private` 字段。)*
