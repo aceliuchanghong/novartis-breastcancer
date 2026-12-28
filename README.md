@@ -33,25 +33,19 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 | **v3 + TabPFN v2** | v3 底座 + 离线 TabPFN v2 多时间窗回归混合（权重 0.50，5 折 CPU） | 85 | 0.6412 *(5-fold)* | 0.6577 *(5-fold)* | 0.6418 *(5-fold)* | **`0.70`** | `60492794` · 12-26 17:48 |
 | **v4** | `v2(85) + prior + domain`（147 列）+ 四视角生存融合 | 147 | 0.6436 *(Kaggle 版 0.6437, pooled 0.6451)* | 0.6623 *(Kaggle 版 0.6625)* | 0.6448 | **`0.69`** | `60531803` · 12-27 10:35（LB 低于 v3） |
 | **v5** | 多视图清洗特征（129/66 列）+ 13 模型 6 范式融合（零 `lifelines`） | 129 / 66 | 0.6628 *(pooled 0.6638)* | 0.6798 | 0.6590 | **`0.68`** | `60530697` · 12-27 10:05（LB 回落，过拟合复盘） |
-| **v6 (minimal)** | **方案 A 反向验证**：76 列极简跨队列不变临床核心（零 `prior_block`/`domain_block`/时间间隔/二元放大）+ 64% GBDT 树 + 36% L2 线性 | 76 | 0.6219 *(pooled 0.6234)* | 0.6281 | 0.6235 | **`0.69`** | `60533187` · 12-27 11:18（回升追平 v4，未破 0.70） |
+| **v6 (minimal)** | 方案 A 反向验证：76 列极简跨队列不变临床核心 + 64% GBDT 树 + 36% L2 线性 | 76 | 0.6219 *(pooled 0.6234)* | 0.6281 | 0.6235 | **`0.69`** | `60533187` · 12-27 11:18（回升追平 v4，未破 0.70） |
+| **v3 probe (flip ST2)** | 精确复刻 `pure v3`（`ST=1` 用 `C2` 不变，`ST=2` 将 `hybrid` 取反，反解两侧真实 LB） | 85 | 0.6375 *(未翻转)* | 0.6544 *(C2)* | 0.6393 | 待提交 | 已上传云盘 |
+| **v7（最新·合规）** | **100% Rule C(13)(c) 合规零泄漏**：120 列去重对称特征 + 折内 B-Spline + Floor-SD 缩放 + 50/50 12 模型（CatBoost AFT/Cox/离散 + CIBMTR 因子分解 + XGB AFT + ET RMST/KM + 样条 Cox/Pairwise/参数 AFT/IPCW/MLP/RMST） | **120** | **0.6440** *(pooled 0.6453)* | **0.6632** | **0.6432** | 待提交 | **LOSO `nonRCT→RCT` 0.6624** |
 
-### 关键发现（`v4 → v5` 核心突破）
+### 关键复盘与 `v7` 合规升级
 
-详细分析见 [`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`results/results_v5.json`](results/results_v5.json)（历史消融见 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
+详细分析见 [`docs/v7_compliant_report.md`](docs/v7_compliant_report.md)（历史记录见 [`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
 
-1. **`v5` 相比 `v4` 全面大幅提升**：
-   - `CV_all`：`0.6436 → 0.6628`（**`+0.0192`**），`pooled_oof`：`0.6452 → 0.6637`（**`+0.0185`**），**15/15 折全胜 `v4`**；
-   - `CV_rct_proxy`：`0.6623 → 0.6798`（**`+0.0175`**）；
-   - `CV_shifted_stress`：`0.6448 → 0.6590`（**`+0.0142`**）；
-   - 2,000 次配对 Bootstrap 四项指标 95% CI 均严格大于 0（`P(v5 > v4) = 0.9905–1.0000`）。
-2. **严苛 OOD 零样本迁移与逐表缺失全面领先**：
-   - `nonRCT → RCT`：`0.6502 → 0.6763`（**`+0.0261`**）；`RCT → nonRCT`：`0.6220 → 0.6527`（**`+0.0307`**）；
-   - `Older(>=4) → Younger(<=3)`：`0.6085 → 0.6485`（**`+0.0400`**）；`AI(T2) → Fulv(T1)`：`0.6564 → 0.6763`（**`+0.0199`**）；
-   - Leave-One-Table-Out（整表清空）：8 组场景全部领先（`drop PriorMED` **`+0.0252`**，`drop PriorSUR` **`+0.0214`**）。
-3. **三大核心技术升级**：
-   - **四时间轴倒 U 型复发时钟** + **ESO-ESMO 内分泌耐药** + **转移负荷 `meta_eq0` 悬崖** + **跨表休克指数与基线 PRO 复合分**；
-   - **折内经验 Rank-Gauss** 替代普通标准化/WSQA，**修复无偏全可比对精确排序**并引入 **纯 SciPy 删失参数 AFT（Log-Logistic / Log-Normal）**；
-   - **完全移除 `lifelines` 依赖**，修复空表 `KeyError` 与零方差列收敛崩溃，15 折纯 CPU 仅需约 **2.3 分钟**。
+1. **官方 Rule C(13)(c) 合规重构**：彻底移除对匿名/脱敏列（`METALOC1-6`、`RECSTATUS1-3`、`THERAPY1-5`、`PTMEDNAM`、`SCORE1-5`）的语义猜测与先验权重，全部以纯编号对称聚合与对称交互，效应仅从 `train.csv` 学习。
+2. **定位并根治 `v5`（`0.68`）LB 掉分三项诱因**：
+   - 剔除基于全量 `n=1,146` 手工挑选的分段特征（`1–3y`、`inv_u`、`>10y`、`meta_eq0`、`sbp_lt115`、`lit_risk_score`），改用**折内自适应二次 B-Spline** 学习连续时间非线性；
+   - 采用 **Gelman 下限标准差缩放**（`sd_eff=max(sd, 0.30)`，`clip_z=3.5`），消除低频二元 `5σ` 放大与 L2 过度压缩；
+   - 恢复 **50% 树模型 + 50% 平滑/样条模型** 均衡融合，在 15 折 CV（`0.6440 / 0.6632 / 0.6432`）和 **6 组零样本 LOSO 子群迁移**（`nonRCT→RCT = 0.6624`，超 `v4` `+0.0122`）上均超越纯树与纯平滑；5 折 Label-Shuffle 检验 `C = 0.4930`（零泄漏）。
 
 ---
 
@@ -63,11 +57,15 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 ├── requirements.txt                   # Python 依赖（无需 lifelines / GPU）
 ├── docs/
 │   ├── v4_dissection_report.md        # v4 差距拆解与消融分析报告
-│   └── v5_optimization_report.md      # v5 优化、Bootstrap 与 OOD 审计报告
+│   ├── v5_optimization_report.md      # v5 优化、Bootstrap 与 LB 0.68 复盘报告
+│   └── v7_compliant_report.md         # v7 Rule-C(13)(c) 合规重构与 LOSO 报告
 ├── kaggle/
+│   ├── v3_probe_flip_st2/             # pure v3 登记侧翻转探针（反解 ST1/ST2 各自 LB）
 │   ├── v4_submission/                 # 历史 v4 离线提交脚本
-│   └── v5_submission/
-│       ├── novartis-bc-v5-sub.py      # 最新 v5 自包含离线 Kaggle CPU 提交脚本
+│   ├── v5_submission/                 # 历史 v5 离线提交脚本
+│   ├── v6_submission/                 # 历史 v6 极简反向验证提交脚本
+│   └── v7_submission/
+│       ├── novartis-bc-v7-sub.py      # 最新 v7 合规自包含离线 Kaggle CPU 提交脚本
 │       └── kernel-metadata.json       # Kaggle Kernel 元数据配置
 ├── src/
 │   ├── eval_harness.py                # 15 折分层 CV 与抗漂移压力测试框架
@@ -77,9 +75,9 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 │   ├── models_extra.py                # ExtraTrees / RMST / Interval Hazard 模型
 │   ├── ablate.py                      # 消融实验运行器
 │   ├── v4_model.py                    # v4 本地 15 折完整评估脚本
-│   ├── v5_features.py                 # v5 多视图清洗特征工程（零 lifelines、空表安全）
-│   ├── v5_models.py                   # v5 13 模型 6 范式生存模型库（零 lifelines）
-│   ├── v5_model.py                    # v5 本地 15 折完整评估与 Bootstrap 脚本
+│   ├── v5_features.py                 # v5 多视图清洗特征工程
+│   ├── v5_models.py                   # v5 13 模型 6 范式生存模型库
+│   ├── v5_model.py                    # v5 本地 15 折完整评估脚本
 │   └── make_sim_test.py               # 1,200 行模拟隐藏测试集生成器（smoke test）
 └── results/
     ├── results_v1.json                # v1 15 折结果
