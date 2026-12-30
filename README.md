@@ -1,6 +1,6 @@
 # Novartis - Breast Cancer Progression Prediction
 
-Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www.kaggle.com/competitions/novartis-breastcancer)** 的本地建模、验证、消融拆解与离线 CPU 提交方案（当前最新迭代：`v12_PFN`）。
+Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www.kaggle.com/competitions/novartis-breastcancer)** 的本地建模、验证、消融拆解与离线 CPU 提交方案（当前最新迭代：`v13_Asym`）。
 
 > 本仓库仅包含建模代码、评估脚本、实验记录与说明文档，**不包含竞赛原始数据**。请从 Kaggle 竞赛页面下载数据后放入 `data/` 目录。
 
@@ -40,15 +40,16 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 | **v9（双研究 Poly2）** | 100% 合规：恢复 `QS`/`ECG` + `visit=0.60, sparse=0.30` + Poly2 RKHS + Trial WSQA，25 折 | 123 / 334 | 0.6485 / 0.6496 *(25折 0.6497)* | 0.6688 / 0.6682 *(25折 0.6653)* | 0.6464 / 0.6477 | **`0.70`** *(第 5)* | `60635759` · 12-29 08:06（WSQA 零膨胀与 `visit=0.60` 拖累） |
 | **v10（五范式正交）** | 100% Rule C(13)(c) 合规：`P1 10% + P2 15% + P3 25% + P5 25% + P6 25%` + 无 WSQA 双研究路由 + 精确 RKHS 谱预条件，15 折 | 5 视图（68–491 列） | 0.6463 / 0.6462 *(pooled 0.6473 / 0.6471)* | 0.6651 / 0.6655 | 0.6449 / 0.6448 | **`0.71`** *(历史第 1)* | **`60645251`**（突破 `0.70`，`#2317→#1920`, **+397 名**） |
 | **v11（Shift-Pure 五范式）** | 100% 合规：新增 `P8_shift_pure`（79 列零 `*_pct` + 5 非 Cox 目标）+ 移除 `P1_fork`，Trial `45/20/15/10/10` / Reg `35/25/15/10/15`，15 折 | 5 视图（79–491 列） | 0.6487 / 0.6492 *(pooled 0.6494 / 0.6499)* | 0.6658 / 0.6669 *(pooled 0.6637 / 0.6642)* | 0.6458 / 0.6459 | **`0.71`** *(历史第 2)* | **`60653348`**（`#1933/4705`，略低于 `v10`） |
-| **v12_PFN（最新·八范式预训练基座）** | **100% Rule C(13)(c) 合规·离线 CPU**：修复 `v11` 多样性坍缩（恢复 `P1_fork`、去特征复制、单范式 ≤ 18%），升级干净 **`P8_pct71`**（71 列保留折内/`ST1` `*_pct` + 仅 3 高覆盖同向特征），并在 `D70_pfn` 上接入两大离线预训练基座 **`SurvivalPFN v0.1`**（5 折 + 全量上下文）+ **`TabPFN v2`**（5 折 × 5 生存目标） | **7 视图（68–491 列）+ `D70_pfn`** | **0.6467 / 0.6466** *(6P 底座；pooled **0.6474 / 0.6474**)* | **0.6658 / 0.6658** *(基准 0.6660/0.6665)* | **0.6455 / 0.6456** | 待提交 *(Kaggle 激活 8P)* | **LOSO `0.6356` (`nonRCT→RCT 0.6609`) · Shuffle `0.5002/0.5006` · 模拟 PFN & 双 Smoke PASS** |
+| **v12_PFN（八范式预训练基座）** | 100% 合规·离线 CPU：恢复 `P1_fork` + `P8_pct71` + 离线 `SurvivalPFN v0.1`（Reg 10% / Trial 18%）+ `TabPFN v2`（Reg 15% / Trial 12%），15 折 + 5 折 PFN | 7 视图 + `D70_pfn` | 0.6467 / 0.6466 *(5f 8P `0.6465 / 0.6459`)* | 0.6658 *(5f 8P `0.6618 / 0.6622`)* | 0.6455 / 0.6456 | **`0.70`** *(历史第 3)* | `60688735`（`P9/P10` 在 RCT 分别 `-0.0205/-0.0120` 拖累 Trial；Registry 侧 `+0.0016`） |
+| **v13_Asym（最新·非对称双研究 25 折）** | **100% Rule C(13)(c) 合规·离线 CPU**：**Trial 侧严格 0% PFN**（纯 25 折 6 范式底座 `10/14/20/15/21/20`）；**Registry 侧** `86%` 25 折 6P + `11%` 轻量化 `TabPFN v2`（仅 4 无偏回归目标、跳过 `ST=1`）+ `3% SurvivalPFN v0.1` + 4 块零泄漏诊断日志 | **7 视图 + `D70_pfn`** | 25 折（Kaggle 实测输出 `15f/25f all/rct/nonRCT`） | 同左 | 同左 | 待提交 *(预计 `~38 min`)* | **静态合规 PASS · 端到端模拟 PFN & 零 Trial 敏感（`diff=0.0`）PASS** |
 
-### 关键复盘与 `v12_PFN` 核心升级
+### 关键复盘与 `v13_Asym` 核心升级
 
-详细分析见 [`docs/v12_pfn_8p_report.md`](docs/v12_pfn_8p_report.md)（历史记录见 [`docs/v11_shift_pure_5p_report.md`](docs/v11_shift_pure_5p_report.md)、[`docs/v10_orthogonal_5p_report.md`](docs/v10_orthogonal_5p_report.md)、[`docs/v9_two_study_poly2_report.md`](docs/v9_two_study_poly2_report.md)、[`docs/v8_protocol_pruned_report.md`](docs/v8_protocol_pruned_report.md)、[`docs/v7_compliant_report.md`](docs/v7_compliant_report.md)、[`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
+详细分析见 [`docs/v13_asym_pfn_report.md`](docs/v13_asym_pfn_report.md)（历史记录见 [`docs/v12_pfn_8p_report.md`](docs/v12_pfn_8p_report.md)、[`docs/v11_shift_pure_5p_report.md`](docs/v11_shift_pure_5p_report.md)、[`docs/v10_orthogonal_5p_report.md`](docs/v10_orthogonal_5p_report.md)、[`docs/v9_two_study_poly2_report.md`](docs/v9_two_study_poly2_report.md)、[`docs/v8_protocol_pruned_report.md`](docs/v8_protocol_pruned_report.md)、[`docs/v7_compliant_report.md`](docs/v7_compliant_report.md)、[`docs/v5_optimization_report.md`](docs/v5_optimization_report.md) 与 [`docs/v4_dissection_report.md`](docs/v4_dissection_report.md)）：
 
-1. **`v11`（LB `0.71` #2）略逊 `v10`（LB `0.71` #1）的三大根因**：删去 `P1_fork` 且把同一批 15 特征复制到 `P8/P5/P3`（叠加 Trial `P8=45%`）导致多样性坍缩（`Spearman ≈ 0.986`）；`P8` 删除 `*_pct` 计数丢掉了 `ST=1/2` 组内耐受性排序信号；10% 覆盖率 `wchg_qtcf/wchg_qt` 与硬分箱 `pm_start_366_1095` 引入高方差；
-2. **`v12_PFN` 干净 6 范式底座全面超越 `v10`**：恢复 `P1_fork`、构建保留折内/`ST1` `*_pct` 且仅保留 3 个高覆盖同向特征（`wchg_ecog` 68%、`wchg_wt_pct` 71%、`nmeta_ge2` 100%）的 **`P8_pct71`**（单范式 15 折 `CV_all=0.6466 / CV_rct=0.6667 / pooled=0.6477`），6 范式底座在 15 折 CV、压力测试与 6 组零样本 LOSO（`0.6351 → 0.6356`, `nonRCT→RCT 0.6592 → 0.6609`）上全线优于 `v10`；
-3. **两大离线预训练基座正交破局**：在 70 列访视次数不变面板 **`D70_pfn`**（`D71` 去 `ecog_max`）上离线挂载 **`SurvivalPFN v0.1`**（`leoprovorov/survivalpfn-v01-offline`，Reg `10%` / Trial `18%`）与 **`TabPFN v2`**（`prvsiyan/tabpfn-offline-wheels` + `prior-labsai/tabpfn-v2-models/other/default/1`，Reg `15%` / Trial `12%`），单一范式上限 ≤ `18%`，全部校验门控（合规、目标符号、1,200 行模拟 PFN 集成、5 折 Label-Shuffle `0.5002/0.5006`、双套 Smoke Test）全部通过。
+1. **`v12_PFN`（LB `0.70` #3）Kaggle 日志精准锁定根因**：`SurvivalPFN v0.1` 与 `TabPFN v2` 均加载成功，但在 `RCT_proxy`（对应占 LB 50% 的 `STUDYTYPE=1`）上分别大幅落后 `6P_Base` **`-0.0205`**（`0.6421` vs `0.6626`）与 **`-0.0120`**（`0.6506`），而 `v12` 在 Trial 侧给了两者合计 `30%` 权重（`18%+12%`）导致拖累；反而在 Registry 侧（`ST=2`）借助低相关性（`Spearman 0.8755/0.9147`）带来 **`+0.0016` pooled OOF 实测增益**（`0.6448 → 0.6464`）；
+2. **`v13_Asym` 精准非对称修复 + 25 折降方差**：Trial (`ST=1`) 严格设为 **0% PFN**（100% 25 折 6 范式底座，运行时硬断言验证对 PFN 逐位零敏感）；Registry (`ST!=1`) 设为 **`86% 6P + 11% TabPFN v2 + 3% SurvivalPFN v0.1`**，且去掉无 IPCW 权重的 4 个时间窗分类器、跳过 `ST=1` 测试推理，总耗时从 `v12` 的 `101 min` 压缩至预计 **`~38 min`**；
+3. **内置 4 块零泄漏诊断日志**：同步输出并落盘 `sub_report.json`（`train/ST1/ST2` 辅助表与特征覆盖率漂移审计、`15f/25f` `all/rct/nonRCT` 及 `v10_ref` 对照、`P8` 6 子模型拆解、`TabPFN` 4 目标拆解、6 组 Registry 融合网格、以及无监督测试集双队列 Spearman 一致性），直接指导下一轮 `v14`。
 
 ---
 
@@ -66,19 +67,21 @@ Kaggle 代码赛 **[Novartis - Breast Cancer Progression Prediction](https://www
 │   ├── v9_two_study_poly2_report.md   # v9 双研究分头、Block-Prior Poly2 与 v8 复盘报告
 │   ├── v10_orthogonal_5p_report.md    # v10 五范式正交合规集成与 v9 根因复盘报告
 │   ├── v11_shift_pure_5p_report.md    # v11 Shift-Pure 五范式报告（实测 LB 0.71, #2）
-│   └── v12_pfn_8p_report.md           # v12_PFN 八范式预训练基座融合与 v11 复盘报告
+│   ├── v12_pfn_8p_report.md           # v12_PFN 八范式预训练基座融合报告（实测 LB 0.70, #3）
+│   └── v13_asym_pfn_report.md         # v13_Asym 非对称双研究 25 折方案与 v12 日志复盘报告
 ├── kaggle/
 │   ├── v3_probe_flip_st2/             # pure v3 登记侧翻转探针（已实测 LB 0.54）
 │   ├── v4_submission/                 # 历史 v4 离线提交脚本
 │   ├── v5_submission/                 # 历史 v5 离线提交脚本
 │   ├── v6_submission/                 # 历史 v6 极简反向验证提交脚本
-│   ├── v7_submission/                 # 历史 v7 合规提交脚本（实测 LB 0.70, #3）
-│   ├── v8_submission/                 # 历史 v8 双视图协议去噪提交脚本（实测 LB 0.70, #8）
-│   ├── v9_submission/                 # 历史 v9 双研究 Poly2 提交脚本（实测 LB 0.70, #5）
-│   ├── v10_submission/                # 历史最优 v10 五范式正交提交脚本（实测 LB 0.71, #1 / #1920）
-│   ├── v11_submission/                # 历史 v11 Shift-Pure 提交脚本（实测 LB 0.71, #2 / #1933）
-│   └── v12_submission/
-│       ├── novartis-bc-v12-sub.py     # 最新 v12_PFN 八范式（6 自研 + SurvivalPFN v0.1 + TabPFN v2）离线提交脚本
+│   ├── v7_submission/                 # 历史 v7 合规提交脚本（实测 LB 0.70, #4）
+│   ├── v8_submission/                 # 历史 v8 双视图协议去噪提交脚本（实测 LB 0.70, #9）
+│   ├── v9_submission/                 # 历史 v9 双研究 Poly2 提交脚本（实测 LB 0.70, #6）
+│   ├── v10_submission/                # 历史最优 v10 五范式正交提交脚本（实测 LB 0.71, #1）
+│   ├── v11_submission/                # 历史 v11 Shift-Pure 提交脚本（实测 LB 0.71, #2）
+│   ├── v12_submission/                # 历史 v12_PFN 八范式提交脚本（实测 LB 0.70, #3）
+│   └── v13_submission/
+│       ├── novartis-bc-v13-sub.py     # 最新 v13_Asym 非对称 25 折离线提交脚本（含 4 块诊断日志）
 │       └── kernel-metadata.json       # Kaggle Kernel 元数据（挂载两个离线数据集与 TabPFN v2 模型）
 ├── src/
 │   ├── eval_harness.py                # 15 折分层 CV 与抗漂移压力测试框架
@@ -126,23 +129,23 @@ data/
 └── test/    # 同上 8 张辅助表
 ```
 
-### 本地 Smoke Test（校验 `v12_PFN` 提交脚本）
+### 本地 Smoke Test（校验 `v13_Asym` 提交脚本）
 
 ```bash
-# 1) 在官方 6 行示例 test.csv 上运行（本地无 PFN 挂载时自动回退 6 范式底座，约 8 分钟）
-python3 kaggle/v12_submission/novartis-bc-v12-sub.py
+# 1) 在官方 6 行示例 test.csv 上运行（本地无 PFN 挂载时自动回退 6 范式 25 折底座）
+python3 kaggle/v13_submission/novartis-bc-v13-sub.py
 
-# 2) 生成 1,200 行含缺失列/缺 QS2.csv 扰动的模拟隐藏测试集进行压力校验（约 8.3 分钟）
+# 2) 生成 1,200 行含缺失列/缺 QS2.csv 扰动的模拟隐藏测试集进行压力校验
 python3 src/make_sim_test.py
-NBC_DATA=sim_test python3 kaggle/v12_submission/novartis-bc-v12-sub.py
+NBC_DATA=sim_test python3 kaggle/v13_submission/novartis-bc-v13-sub.py
 ```
 
-### Kaggle 离线提交（`v12_PFN`）
+### Kaggle 离线提交（`v13_Asym`）
 
-`kaggle/v12_submission/novartis-bc-v12-sub.py` 为单文件自包含离线 CPU 脚本（零外网、零 `lifelines`），通过 `kaggle/v12_submission/kernel-metadata.json` 自动挂载 `leoprovorov/survivalpfn-v01-offline`、`prvsiyan/tabpfn-offline-wheels` 与 `prior-labsai/tabpfn-v2-models/other/default/1` 激活完整八范式：
+`kaggle/v13_submission/novartis-bc-v13-sub.py` 为单文件自包含离线 CPU 脚本（零外网、零 `lifelines`），通过 `kaggle/v13_submission/kernel-metadata.json` 自动挂载 `leoprovorov/survivalpfn-v01-offline`、`prvsiyan/tabpfn-offline-wheels` 与 `prior-labsai/tabpfn-v2-models/other/default/1` 激活 Registry 侧轻量化 PFN（Trial 侧严格保持 0% PFN）：
 
 ```bash
-kaggle kernels push -p kaggle/v12_submission
+kaggle kernels push -p kaggle/v13_submission
 ```
 
-*(推送后请在 Kaggle 日志中确认 `[PFN STATUS] SurvivalPFN v0.1 LOADED`、`[PFN STATUS] TabPFN v2 LOADED` 及 5 折 PFN OOF 与 `Spearman` 诊断无误后再提交至排行榜；推送前可按需调整 `kernel-metadata.json` 的 `id` 与 `is_private`。)*
+*(推送后可直接在 Kaggle 日志或 `sub_report.json` 中核对 4 块诊断输出，用于下一轮 `v14` 定向优化。)*
