@@ -1,0 +1,22 @@
+{
+  "id": "sisconsavior/novartis-bc-v14-sub",
+  "title": "Novartis BC v14 Sub",
+  "code_file": "novartis-bc-v14-sub.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "false",
+  "dataset_sources": [
+    "leoprovorov/survivalpfn-v01-offline",
+    "prvsiyan/tabpfn-offline-wheels"
+  ],
+  "competition_sources": [
+    "novartis-breastcancer"
+  ],
+  "kernel_sources": [],
+  "model_sources": [
+    "prior-labsai/tabpfn-v2-models/other/default/1"
+  ]
+}
